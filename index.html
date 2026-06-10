@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <base target="_top">
+  <meta charset="UTF-8">
+  <title>Registro de Asistencia</title>
   <style>
     html, body {
       height: 100%;
@@ -37,30 +38,9 @@
     button:hover {
       background: #45a049;
     }
-    .message-container {
-      margin-top: 20px;
-      font-size: 15px;
-      padding: 15px;
-      border-radius: 5px;
-      display: none;
-      text-align: left;
-      word-wrap: break-word;
-    }
-    .message-success {
-      background: #d4edda;
-      color: #155724;
-      border: 1px solid #c3e6cb;
-    }
-    .message-error {
-      background: #f8d7da;
-      color: #721c24;
-      border: 1px solid #f5c6cb;
-    }
-    #closeMessage {
-      float: right;
-      cursor: pointer;
-      font-weight: bold;
-      font-size: 18px;
+    #reader {
+      width: 300px;
+      margin: 20px auto;
     }
   </style>
 </head>
@@ -69,89 +49,73 @@
 <div class="card" id="formCard">
   <h2>Registro de Asistencia</h2>
   <form id="attendanceForm">
-    <input type="text" name="codigo" id="codigo" placeholder="Escanea un QR" readonly><br>
-    <input type="text" name="ip" id="ip" placeholder="Detectando IP..." readonly><br>
+    <input type="text" id="codigo" placeholder="Escanea un QR" readonly><br>
+    <input type="text" id="ip" placeholder="Detectando IP..." readonly><br>
     <button type="button" id="scanButton">📷 Escanear QR</button>
-    <button type="submit" id="registerButton">Presiona Aquí para Registrar</button>
+    <button type="button" id="registerButton">Registrar</button>
   </form>
+  <div id="reader"></div>
 </div>
 
-<div id="responseMessage" class="message-container">
-  <span id="closeMessage">&times;</span>
-  <div id="messageText"></div>
-</div>
-
+<script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
 <script>
-function showMessage(type, html){
-  const container = document.getElementById("responseMessage");
-  const messageText = document.getElementById("messageText");
-  container.className = "message-container message-" + type;
-  messageText.innerHTML = html;
-  container.style.display = "block";
-}
-
-document.getElementById("closeMessage").onclick = () => {
-  document.getElementById("responseMessage").style.display = "none";
-}
-
-// Botón Escanear QR: instrucción para lector externo
-document.getElementById("scanButton").addEventListener("click", () => {
-  alert("📱 Para escanear el QR, utiliza cualquier lector de QR de tu celular. Al abrir el enlace del QR, la Web App llenará automáticamente el campo de código.");
-});
-
-window.onload = async () => {
-  const cod = '<?!= codigoFromUrl ?>';
-  if(cod && cod !== 'null'){
-    document.getElementById("codigo").value = cod;
-  }
-
-  const ipInput = document.getElementById("ip");
-  let detectedIp = "NO_IP";
-  try{
+async function detectarIP() {
+  try {
     const res = await fetch("https://api.ipify.org?format=json");
     const data = await res.json();
-    detectedIp = data.ip;
-    ipInput.value = detectedIp;
-  } catch(error){
-    ipInput.value = detectedIp;
+    document.getElementById("ip").value = data.ip;
+  } catch (err) {
+    document.getElementById("ip").value = "NO_IP";
+  }
+}
+
+window.onload = () => {
+  detectarIP();
+};
+
+// Botón para escanear QR con cámara
+document.getElementById("scanButton").addEventListener("click", () => {
+  const html5QrCode = new Html5Qrcode("reader");
+  Html5Qrcode.getCameras().then(cameras => {
+    if(cameras && cameras.length){
+      html5QrCode.start(
+        cameras[0].id,
+        { fps: 10, qrbox: 250 },
+        decodedText => {
+          let codigo = decodedText.includes("codigo=")
+            ? decodedText.split("codigo=")[1]
+            : decodedText;
+          document.getElementById("codigo").value = codigo;
+          html5QrCode.stop();
+          alert("QR detectado: " + codigo);
+        },
+        errorMessage => {}
+      );
+    }
+  }).catch(err => {
+    alert("No se pudo acceder a la cámara");
+  });
+});
+
+// Botón Registrar (envía al Web App de Apps Script)
+document.getElementById("registerButton").addEventListener("click", () => {
+  const codigo = document.getElementById("codigo").value;
+  const ip = document.getElementById("ip").value;
+
+  if(!codigo) {
+    alert("⚠️ Primero escanea un QR");
+    return;
   }
 
-  const form = document.getElementById("attendanceForm");
-  const registerButton = document.getElementById("registerButton");
-
-  form.addEventListener("submit", (event)=>{
-    event.preventDefault();
-    const codigoValue = document.getElementById("codigo").value;
-    const ipValue = document.getElementById("ip").value;
-
-    if(!codigoValue){
-      showMessage("error","⚠️ Primero escanea un QR");
-      return;
-    }
-
-    registerButton.disabled = true;
-    registerButton.innerText = "Registrando...";
-
-    google.script.run
-      .withSuccessHandler((response)=>{
-        if(response.success){
-          showMessage("success",response.message);
-          document.getElementById("formCard").style.display = "none";
-        } else {
-          showMessage("error",response.message);
-        }
-        registerButton.disabled = false;
-        registerButton.innerText = "Registrar";
-      })
-      .withFailureHandler((error)=>{
-        showMessage("error","❌ Error: " + error.message);
-        registerButton.disabled = false;
-        registerButton.innerText = "Registrar";
-      })
-      .recordAttendance(codigoValue, ipValue);
-  });
-};
+  fetch('https://script.google.com/macros/s/TU_WEB_APP_ID/exec', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ codigo, ip })
+  })
+  .then(res => res.json())
+  .then(data => alert(data.message))
+  .catch(err => alert("Error: " + err));
+});
 </script>
-
 </body>
 </html>
