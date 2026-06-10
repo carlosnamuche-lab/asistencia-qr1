@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background-color: #f0f2f5;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .card {
+      background: white;
+      padding: 30px;
+      border-radius: 10px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+      text-align: center;
+      width: 350px;
+    }
+    input, button {
+      width: 90%;
+      padding: 10px;
+      margin: 10px auto;
+      font-size: 16px;
+      border-radius: 5px;
+      border: 1px solid #ccc;
+    }
+    button {
+      background: #4CAF50;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #45a049;
+    }
+    .message-container {
+      margin-top: 20px;
+      font-size: 15px;
+      padding: 15px;
+      border-radius: 5px;
+      display: none;
+      text-align: left;
+      word-wrap: break-word;
+    }
+    .message-success {
+      background: #d4edda;
+      color: #155724;
+      border: 1px solid #c3e6cb;
+    }
+    .message-error {
+      background: #f8d7da;
+      color: #721c24;
+      border: 1px solid #f5c6cb;
+    }
+    #closeMessage {
+      float: right;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 18px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="card" id="formCard">
+  <h2>Registro de Asistencia</h2>
+  <form id="attendanceForm">
+    <input type="text" name="codigo" id="codigo" placeholder="Escanea un QR" readonly><br>
+    <input type="text" name="ip" id="ip" placeholder="Detectando IP..." readonly><br>
+    <button type="button" id="scanButton">📷 Escanear QR</button>
+    <button type="submit" id="registerButton">Presiona Aquí para Registrar</button>
+  </form>
+</div>
+
+<div id="responseMessage" class="message-container">
+  <span id="closeMessage">&times;</span>
+  <div id="messageText"></div>
+</div>
+
+<script>
+function showMessage(type, html){
+  const container = document.getElementById("responseMessage");
+  const messageText = document.getElementById("messageText");
+  container.className = "message-container message-" + type;
+  messageText.innerHTML = html;
+  container.style.display = "block";
+}
+
+document.getElementById("closeMessage").onclick = () => {
+  document.getElementById("responseMessage").style.display = "none";
+}
+
+// Botón Escanear QR: instrucción para lector externo
+document.getElementById("scanButton").addEventListener("click", () => {
+  alert("📱 Para escanear el QR, utiliza cualquier lector de QR de tu celular. Al abrir el enlace del QR, la Web App llenará automáticamente el campo de código.");
+});
+
+window.onload = async () => {
+  const cod = '<?!= codigoFromUrl ?>';
+  if(cod && cod !== 'null'){
+    document.getElementById("codigo").value = cod;
+  }
+
+  const ipInput = document.getElementById("ip");
+  let detectedIp = "NO_IP";
+  try{
+    const res = await fetch("https://api.ipify.org?format=json");
+    const data = await res.json();
+    detectedIp = data.ip;
+    ipInput.value = detectedIp;
+  } catch(error){
+    ipInput.value = detectedIp;
+  }
+
+  const form = document.getElementById("attendanceForm");
+  const registerButton = document.getElementById("registerButton");
+
+  form.addEventListener("submit", (event)=>{
+    event.preventDefault();
+    const codigoValue = document.getElementById("codigo").value;
+    const ipValue = document.getElementById("ip").value;
+
+    if(!codigoValue){
+      showMessage("error","⚠️ Primero escanea un QR");
+      return;
+    }
+
+    registerButton.disabled = true;
+    registerButton.innerText = "Registrando...";
+
+    google.script.run
+      .withSuccessHandler((response)=>{
+        if(response.success){
+          showMessage("success",response.message);
+          document.getElementById("formCard").style.display = "none";
+        } else {
+          showMessage("error",response.message);
+        }
+        registerButton.disabled = false;
+        registerButton.innerText = "Registrar";
+      })
+      .withFailureHandler((error)=>{
+        showMessage("error","❌ Error: " + error.message);
+        registerButton.disabled = false;
+        registerButton.innerText = "Registrar";
+      })
+      .recordAttendance(codigoValue, ipValue);
+  });
+};
+</script>
+
+</body>
+</html>
